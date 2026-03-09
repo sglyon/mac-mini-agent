@@ -4,15 +4,40 @@ set dotenv-load := true
 export VIRTUAL_ENV := ""
 
 _sandbox_url := env("AGENT_SANDBOX_URL", "")
-default_url := if _sandbox_url == "" { "http://localhost:7600" } else { _sandbox_url }
+_tailscale_ip := `tailscale ip -4 2>/dev/null || echo "127.0.0.1"`
+default_url := if _sandbox_url == "" { "http://" + _tailscale_ip + ":7600" } else { _sandbox_url }
 
 # List available commands
 default:
     @just --list
 
-# Start the listen server
+# Start listen server in a tmux session (survives shell close)
 listen:
-    cd apps/listen && uv run python main.py
+    #!/usr/bin/env bash
+    if tmux has-session -t mac-mini-agent 2>/dev/null; then
+        echo "Listen server already running (tmux session 'mac-mini-agent')"
+        echo "  Attach: tmux attach -t mac-mini-agent"
+        echo "  Stop:   just listen-stop"
+        exit 0
+    fi
+    tmux new-session -d -s mac-mini-agent "cd '$(pwd)' && set -a && source .env && set +a && cd apps/listen && AGENT_SANDBOX_URL='{{default_url}}' uv run python main.py"
+    sleep 2
+    if tmux has-session -t mac-mini-agent 2>/dev/null; then
+        echo "Listen server started on {{default_url}}"
+        echo "  Attach: tmux attach -t mac-mini-agent"
+        echo "  Stop:   just listen-stop"
+    else
+        echo "ERROR: Listen server failed to start. Run 'just listen-fg' to see errors."
+        exit 1
+    fi
+
+# Stop the listen server
+listen-stop:
+    tmux kill-session -t mac-mini-agent 2>/dev/null && echo "Listen server stopped" || echo "Not running"
+
+# Start the listen server in foreground (for development/debugging)
+listen-fg:
+    cd apps/listen && AGENT_SANDBOX_URL="{{default_url}}" uv run python main.py
 
 # Send a job to the listen server
 send prompt url=default_url:

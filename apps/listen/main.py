@@ -27,23 +27,28 @@ def _verify_token(
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
-app = FastAPI(dependencies=[Depends(_verify_token)])
-
-JOBS_DIR = Path(__file__).parent / "jobs"
-JOBS_DIR.mkdir(exist_ok=True)
-ARCHIVED_DIR = JOBS_DIR / "archived"
-
 logger = logging.getLogger("listen")
 
 
-@app.on_event("startup")
-def _check_config():
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
     if not _API_KEY:
         logger.critical("LISTEN_API_KEY is not set - all requests will be rejected")
     elif len(_API_KEY) < 32:
         logger.warning(
             "LISTEN_API_KEY is shorter than 32 chars - consider a stronger key"
         )
+    yield
+
+
+app = FastAPI(dependencies=[Depends(_verify_token)], lifespan=_lifespan)
+
+JOBS_DIR = Path(__file__).parent / "jobs"
+JOBS_DIR.mkdir(exist_ok=True)
+ARCHIVED_DIR = JOBS_DIR / "archived"
 
 
 class JobRequest(BaseModel):
@@ -147,9 +152,12 @@ def stop_job(job_id: str = PathParam(pattern=r"^[a-f0-9]{8}$")):
 
 if __name__ == "__main__":
     import uvicorn
+    from urllib.parse import urlparse
 
-    host = os.environ.get("LISTEN_HOST", "127.0.0.1")
-    port = int(os.environ.get("LISTEN_PORT", "7600"))
+    sandbox_url = os.environ.get("AGENT_SANDBOX_URL", "http://127.0.0.1:7600")
+    parsed = urlparse(sandbox_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 7600
     logger.info(
         "Listening on %s:%d with auth %s",
         host,
