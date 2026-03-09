@@ -1,4 +1,6 @@
+import logging
 import os
+import secrets
 import shutil
 import signal
 import subprocess
@@ -8,19 +10,44 @@ from pathlib import Path
 from uuid import uuid4
 
 import yaml
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi import Path as PathParam
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
 
-app = FastAPI()
+_API_KEY = os.environ.get("LISTEN_API_KEY", "")
+_security = HTTPBearer()
+
+
+def _verify_token(
+    creds: HTTPAuthorizationCredentials = Security(_security),
+) -> None:
+    if not _API_KEY or not secrets.compare_digest(creds.credentials, _API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
+
+
+app = FastAPI(dependencies=[Depends(_verify_token)])
 
 JOBS_DIR = Path(__file__).parent / "jobs"
 JOBS_DIR.mkdir(exist_ok=True)
 ARCHIVED_DIR = JOBS_DIR / "archived"
 
+logger = logging.getLogger("listen")
+
+
+@app.on_event("startup")
+def _check_config():
+    if not _API_KEY:
+        logger.critical("LISTEN_API_KEY is not set - all requests will be rejected")
+    elif len(_API_KEY) < 32:
+        logger.warning(
+            "LISTEN_API_KEY is shorter than 32 chars - consider a stronger key"
+        )
+
 
 class JobRequest(BaseModel):
-    prompt: str
+    prompt: str = Field(..., max_length=100_000)
 
 
 @app.post("/job")
@@ -61,7 +88,7 @@ def create_job(req: JobRequest):
 
 
 @app.get("/job/{job_id}", response_class=PlainTextResponse)
-def get_job(job_id: str):
+def get_job(job_id: str = PathParam(pattern=r"^[a-f0-9]{8}$")):
     job_file = JOBS_DIR / f"{job_id}.yaml"
     if not job_file.exists():
         raise HTTPException(status_code=404, detail="Job not found")
@@ -96,7 +123,7 @@ def clear_jobs():
 
 
 @app.delete("/job/{job_id}")
-def stop_job(job_id: str):
+def stop_job(job_id: str = PathParam(pattern=r"^[a-f0-9]{8}$")):
     job_file = JOBS_DIR / f"{job_id}.yaml"
     if not job_file.exists():
         raise HTTPException(status_code=404, detail="Job not found")
@@ -120,4 +147,13 @@ def stop_job(job_id: str):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=7600)
+
+    host = os.environ.get("LISTEN_HOST", "127.0.0.1")
+    port = int(os.environ.get("LISTEN_PORT", "7600"))
+    logger.info(
+        "Listening on %s:%d with auth %s",
+        host,
+        port,
+        "enabled" if _API_KEY else "DISABLED",
+    )
+    uvicorn.run(app, host=host, port=port)

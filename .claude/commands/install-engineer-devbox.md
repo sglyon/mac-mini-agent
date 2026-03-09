@@ -96,9 +96,9 @@ Run each check and record PASS/FAIL. Do not stop on failure — run all checks a
 
 12. **Listen server** — verify the sandbox's listen server is responding:
     ```
-    curl -s -m 5 http://SANDBOX_HOST:7600/jobs
+    curl -s -m 5 -H "Authorization: Bearer $LISTEN_API_KEY" http://SANDBOX_HOST:7600/jobs
     ```
-    PASS if returns a YAML response. FAIL if connection refused or timeout. If FAIL, note that the sandbox may need `just listen` started.
+    PASS if returns a YAML response. FAIL if connection refused, timeout, or 401. If 401, verify `LISTEN_API_KEY` is set in `.env` and matches the sandbox's key. If connection refused, the sandbox may need `just listen` started.
 
 13. **SSH connectivity** (optional) — test SSH access to the sandbox:
     ```
@@ -106,11 +106,11 @@ Run each check and record PASS/FAIL. Do not stop on failure — run all checks a
     ```
     PASS if "ssh-ok" returned. FAIL/SKIP if refused or timeout — note this is optional.
 
-14. **End-to-end test** — if listen server is running (check 12 passed), send a test job and verify it was accepted:
+14. **End-to-end test** — if listen server is running (check 12 passed), send a test job and verify it was accepted. Ensure `LISTEN_API_KEY` is set in `.env` (must match the sandbox's key):
     ```
     cd apps/direct && uv run python main.py start http://SANDBOX_HOST:7600 "echo test from devbox"
     ```
-    PASS if a job ID is returned. FAIL if error. If PASS, immediately check the job:
+    PASS if a job ID is returned. FAIL if error or 401 (check `LISTEN_API_KEY`). If PASS, immediately check the job:
     ```
     cd apps/direct && uv run python main.py get http://SANDBOX_HOST:7600 JOB_ID
     ```

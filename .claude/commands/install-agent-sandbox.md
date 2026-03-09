@@ -185,13 +185,14 @@ Run each check and record PASS/FAIL. Do not stop on failure — run all checks a
 
 16. **Listen server** — start listen, verify it responds, then stop it:
     ```
-    cd apps/listen && uv run python main.py &
+    cd apps/listen && LISTEN_API_KEY=test-key-for-verification uv run python main.py &
     LISTEN_PID=$!
     sleep 2
-    curl -s http://localhost:7600/jobs
+    curl -s -H "Authorization: Bearer test-key-for-verification" http://127.0.0.1:7600/jobs
     kill $LISTEN_PID 2>/dev/null
     ```
-    PASS if curl returns a YAML response. FAIL if connection refused or error.
+    PASS if curl returns a YAML response. FAIL if connection refused or 401 error.
+    Note: `LISTEN_API_KEY` must be set in `.env` for production use. The test key above is only for verification.
 
 17. **Direct client** — verify the CLI parses correctly:
     ```
