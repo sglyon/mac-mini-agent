@@ -1,5 +1,20 @@
 {
   "enabledPlugins": {
-    "compound-engineering@sglyon-marketplace": true
+    "compound-engineering@everyinc-marketplace": true,
+    "sgldev@sglyon-marketplace": true
+  },
+  "extraKnownMarketplaces": {
+    "sglyon-marketplace": {
+      "source": {
+        "source": "github",
+        "repo": "sglyon/compound-engineering-plugin"
+      }
+    },
+    "everyinc-marketplace": {
+      "source": {
+        "source": "github",
+        "repo": "EveryInc/compound-engineering-plugin"
+      }
+    }
   }
 }
